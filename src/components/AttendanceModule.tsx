@@ -10,7 +10,8 @@ import { useAttendance } from '@/hooks/useAttendance';
 import { useGeolocation } from '@/hooks/useGeolocation';
 import { useToast } from '@/hooks/use-toast';
 import { AttendanceEventType } from '@/types/attendance';
-import { cn } from '@/lib/utils';
+import { cn, probeFirstReachable } from '@/lib/utils';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 
 function formatTime(ms: number): { hours: string; minutes: string; seconds: string } {
   const totalSeconds = Math.floor(ms / 1000);
@@ -31,6 +32,13 @@ export function AttendanceModule() {
   const geolocation = useGeolocation();
   const [activeAction, setActiveAction] = useState<AttendanceEventType | null>(null);
   const [pendingLocation, setPendingLocation] = useState(false);
+
+  // in-app partner-URL dialog state (replaces browser prompt)
+  const [showSetUrl, setShowSetUrl] = useState(false);
+  const [urlInput, setUrlInput] = useState<string | null>(() => {
+    try { return typeof window !== 'undefined' ? localStorage.getItem('OTHER_APP_URL_OVERRIDE') : null; } catch { return null; }
+  });
+  const [testing, setTesting] = useState(false);
 
   const handleActionStart = async (action: AttendanceEventType) => {
     setPendingLocation(true);
@@ -307,19 +315,64 @@ export function AttendanceModule() {
             <Card className="overflow-hidden animate-slide-up" style={{ animationDelay: '150ms' }}>
               <div className="relative p-4 sm:p-6 bg-gradient-to-br from-primary/5 via-transparent to-success/5">
                 <div className="absolute top-0 right-0 w-20 h-20 sm:w-32 sm:h-32 bg-gradient-to-bl from-primary/10 to-transparent rounded-full -translate-y-1/2 translate-x-1/2" />
-                <div className="relative">
-                  <h2 className="text-base sm:text-lg lg:text-xl font-semibold mb-0.5 sm:mb-1">
-                    {attendance.status === 'idle' 
-                      ? 'Ready to start your day?' 
-                      : attendance.status === 'on-break'
-                        ? 'Enjoy your break! 🍽️'
-                        : 'Have a productive day! 💪'}
-                  </h2>
-                  <p className="text-xs sm:text-sm text-muted-foreground">
-                    {attendance.status === 'idle' 
-                      ? 'Check in to begin tracking your work hours'
-                      : `Shift started at ${attendance.shiftStartTime ? format(attendance.shiftStartTime, 'hh:mm a') : '--:--'}`}
-                  </p>
+                <div className="relative flex items-start justify-between gap-4">
+                  <div className="min-w-0">
+                    <h2 className="text-base sm:text-lg lg:text-xl font-semibold mb-0.5 sm:mb-1 truncate">
+                      {attendance.status === 'idle' 
+                        ? 'Ready to start your day?' 
+                        : attendance.status === 'on-break'
+                          ? 'Enjoy your break! 🍽️'
+                          : 'Have a productive day! 💪'}
+                    </h2>
+                    <p className="text-xs sm:text-sm text-muted-foreground truncate">
+                      {attendance.status === 'idle' 
+                        ? 'Check in to begin tracking your work hours'
+                        : `Shift started at ${attendance.shiftStartTime ? format(attendance.shiftStartTime, 'hh:mm a') : '--:--'}`}
+                    </p>
+                  </div>
+
+                  <div className="shrink-0 pt-0.5">
+                    <button
+                      type="button"
+                      className="inline-flex items-center gap-2 rounded-md border border-border/60 bg-white px-3 py-1 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50"
+                      onClick={async () => {
+                        // prefer a manual full-URL override stored in localStorage (no .env usage)
+                        const OVERRIDE_KEY = 'OTHER_APP_URL_OVERRIDE';
+                        const override = typeof window !== 'undefined' ? localStorage.getItem(OVERRIDE_KEY) : null;
+                        const host = window.location.hostname;
+                        const candidates = [
+                          override,
+                          `http://${host}:8081`,
+                          `http://${host}:5173`,
+                          `http://${host}:3000`,
+                          'http://127.0.0.1:5173',
+                        ].filter(Boolean) as string[];
+
+                        const url = await probeFirstReachable(candidates, 1300, { excludeOrigins: [window.location.origin] });
+                        if (url) {
+                          try { localStorage.setItem(OVERRIDE_KEY, url); } catch {}
+                          window.open(url, '_blank', 'noopener');
+                          return;
+                        }
+
+                        // open an in-app dialog (non-blocking) instead of browser prompt
+                        setUrlInput(override ?? '');
+                        setShowSetUrl(true);
+                        toast({ title: 'Enter Task Manager URL', description: 'Provide a full URL once and it will be saved for future clicks.', variant: 'default' });
+                      }}
+                    >
+                      Open Task Manager
+                    </button>
+
+                    {urlInput ? (
+                      <div className="mt-2 text-xs text-muted-foreground">
+                        Saved target:
+                        <a className="ml-1 text-primary underline" href={urlInput} target="_blank" rel="noreferrer">{urlInput}</a>
+                        <button className="ml-3 text-xs text-muted-foreground hover:text-muted-foreground/90" onClick={() => { try { localStorage.removeItem('OTHER_APP_URL_OVERRIDE'); setUrlInput(null); } catch {} }}>Clear</button>
+                      </div>
+                    ) : null}
+
+                  </div>
                 </div>
               </div>
             </Card>
@@ -362,6 +415,98 @@ export function AttendanceModule() {
           actionLabel={actionLabels[activeAction]}
         />
       )}
+
+      {/* Partner URL dialog (replaces browser prompt) */}
+      <Dialog open={showSetUrl} onOpenChange={setShowSetUrl}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Set Task Manager URL</DialogTitle>
+            <DialogDescription>Enter the full Task Manager URL (include http:// or https://) and it will be saved for future quick-opens.</DialogDescription>
+          </DialogHeader>
+
+          <div className="pt-2">
+            <input
+              className="w-full rounded-md border px-3 py-2"
+              placeholder="https://example.com or http://localhost:8081"
+              value={urlInput ?? ''}
+              onChange={e => setUrlInput(e.target.value)}
+            />
+
+            <div className="mt-3 text-sm text-muted-foreground/90">
+              <div className="mb-2 font-medium">Quick candidates (click to open)</div>
+              {(() => {
+                const host = window.location.hostname;
+                const candidates = [
+                  urlInput,
+                  `http://${host}:5173`,
+                  `http://${host}:5174`,
+                  `http://${host}:8081`,
+                  `http://${host}:3000`,
+                  'http://127.0.0.1:5173',
+                  'http://127.0.0.1:5174',
+                ].filter(Boolean) as string[];
+
+                return (
+                  <div className="flex flex-col gap-2">
+                    {candidates.map(c => (
+                      <div key={c} className="flex items-center justify-between gap-3">
+                        <a className="truncate text-primary underline" href={c} target="_blank" rel="noreferrer">{c}</a>
+                        <div className="flex items-center gap-2">
+                          <button
+                            className="rounded-sm bg-muted/60 px-2 py-1 text-xs"
+                            onClick={() => {
+                              try { localStorage.setItem('OTHER_APP_URL_OVERRIDE', c); setUrlInput(c); } catch {}
+                              window.open(c, '_blank', 'noopener');
+                            }}
+                          >Open</button>
+                          <button
+                            className="rounded-sm bg-muted/30 px-2 py-1 text-xs"
+                            onClick={async () => {
+                              setTesting(true);
+                              try {
+                                const res = await probeFirstReachable([c], 1100, { excludeOrigins: [window.location.origin] });
+                                if (res) {
+                                  try { localStorage.setItem('OTHER_APP_URL_OVERRIDE', res); setUrlInput(res); } catch {}
+                                  toast({ title: 'Reachable', description: res, variant: 'success' });
+                                } else {
+                                  toast({ title: 'Not reachable', description: c, variant: 'destructive' });
+                                }
+                              } finally { setTesting(false); }
+                            }}
+                            disabled={testing}
+                          >{testing ? 'Testing…' : 'Test'}</button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
+
+              <div className="mt-3 text-xs text-muted-foreground/70">Tip: use the "Open" button next to a candidate to guarantee navigation is treated as user-initiated (prevents popup blockers).</div>
+            </div>
+          </div>
+
+          <DialogFooter>
+            <div className="flex gap-2">
+              <button className="rounded-md bg-muted px-3 py-2 text-sm" onClick={() => setShowSetUrl(false)}>Cancel</button>
+              <button
+                className="rounded-md bg-primary px-3 py-2 text-sm text-white"
+                onClick={() => {
+                  if (!urlInput || !/^https?:\/\//.test(urlInput.trim())) {
+                    toast({ title: 'Invalid URL', description: 'Please enter a valid URL including http:// or https://', variant: 'destructive' });
+                    return;
+                  }
+                  try { localStorage.setItem('OTHER_APP_URL_OVERRIDE', urlInput.trim()); } catch {}
+                  setShowSetUrl(false);
+                  window.open(urlInput.trim(), '_blank', 'noopener');
+                }}
+              >
+                Save & Open
+              </button>
+            </div>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
