@@ -1,0 +1,1 @@
+export const PARTNER_URL: string | null = (import.meta.env.VITE_OTHER_APP_URL_OVERRIDE || '').trim() || (typeof window !== 'undefined' ? localStorage.getItem('OTHER_APP_URL_OVERRIDE') : null);

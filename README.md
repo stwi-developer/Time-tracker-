@@ -71,3 +71,16 @@ Yes, you can!
 To connect a domain, navigate to Project > Settings > Domains and click Connect Domain.
 
 Read more here: [Setting up a custom domain](https://docs.lovable.dev/features/custom-domain#custom-domain)
+
+---
+
+## Deploying to Vercel
+Quick steps:
+
+1. Import this repository into Vercel (Framework preset: **Vite**)
+2. Build command: `npm run build`
+3. Output directory: `dist`
+4. Set environment variable in Vercel (Production):
+   - `VITE_OTHER_APP_URL_OVERRIDE` = `https://time-tracker.YOURDOMAIN.com`
+5. Add a domain and deploy. Verify `/healthz` returns 200.
+

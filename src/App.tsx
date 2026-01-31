@@ -12,7 +12,10 @@ import { probeFirstReachable } from '@/lib/utils';
 function TopRightOpenOtherDaily() {
   const [open, setOpen] = useState(false);
   const [val, setVal] = useState<string | null>(() => {
-    try { return typeof window !== 'undefined' ? localStorage.getItem('OTHER_APP_URL_OVERRIDE') : null; } catch { return null; }
+    try {
+      const envVal = (import.meta.env.VITE_OTHER_APP_URL_OVERRIDE || '').trim();
+      return envVal || (typeof window !== 'undefined' ? localStorage.getItem('OTHER_APP_URL_OVERRIDE') : null);
+    } catch { return null; }
   });
 
   const handle = async () => {
