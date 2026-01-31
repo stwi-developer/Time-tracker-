@@ -27,3 +27,15 @@ dist-ssr
 localhost.pem
 localhost-key.pem
 
+# Local env + deployment artifacts
+.env
+.env.local
+.env.*.local
+.vercel
+.cache
+coverage
+.pnp.*
+.parcel-cache
+.nuxt
+.next
+

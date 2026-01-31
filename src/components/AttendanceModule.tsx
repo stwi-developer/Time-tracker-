@@ -36,7 +36,10 @@ export function AttendanceModule() {
   // in-app partner-URL dialog state (replaces browser prompt)
   const [showSetUrl, setShowSetUrl] = useState(false);
   const [urlInput, setUrlInput] = useState<string | null>(() => {
-    try { return typeof window !== 'undefined' ? localStorage.getItem('OTHER_APP_URL_OVERRIDE') : null; } catch { return null; }
+    try {
+      const envVal = (import.meta.env.VITE_OTHER_APP_URL_OVERRIDE || '').trim();
+      return envVal || (typeof window !== 'undefined' ? localStorage.getItem('OTHER_APP_URL_OVERRIDE') : null);
+    } catch { return null; }
   });
   const [testing, setTesting] = useState(false);
 
